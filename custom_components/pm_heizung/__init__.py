@@ -28,6 +28,7 @@ from .const import (
     CONF_ADV_PUSH_MAP,
     CONF_EXT_OFF_AS_WINDOW,
     CONF_LANGUAGE,
+    CONF_STOVE_ROLE,
     CONF_WINDOWS,
     CONFIG_MINOR_VERSION,
     CONFIG_VERSION,
@@ -35,10 +36,12 @@ from .const import (
     LANGUAGE_DE,
     NAME,
     PLATFORMS,
+    STOVE_ROLE_STOVE,
     SUBENTRY_ROOM,
 )
 from .entity import central_device
 from .luft import AirRoom
+from .ofen import Stove
 from .room import RoomController
 from .services import async_setup_services
 
@@ -54,6 +57,7 @@ class PmHeizungData:
     rooms: dict[str, RoomController] = field(default_factory=dict)
     air: dict[str, AirRoom] = field(default_factory=dict)
     advisor: Advisor | None = None
+    stove: Stove | None = None
 
 
 type PmHeizungConfigEntry = ConfigEntry[PmHeizungData]
@@ -118,6 +122,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: PmHeizungConfigEntry) ->
         data.rooms[subentry_id] = RoomController(
             hass, entry, central, subentry_id, {**subentry.data, "name": subentry.title}
         )
+    # Ofen: der erste Raum mit der Rolle „Ofenraum“ (alle Räume kennen ihn)
+    stove_room = next(
+        (r for r in data.rooms.values() if r.data.get(CONF_STOVE_ROLE) == STOVE_ROLE_STOVE),
+        None,
+    )
+    if stove_room is not None:
+        data.stove = Stove(hass, entry.entry_id, stove_room)
+        await data.stove.async_load()
+        for room in data.rooms.values():
+            room.stove = data.stove
     entry.runtime_data = data
     entry.async_on_unload(central.async_stop)
     for room in data.rooms.values():
@@ -143,6 +157,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: PmHeizungConfigEntry) ->
         data.advisor = None
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    if data.stove is not None:
+        entry.async_on_unload(data.stove.async_stop)
+        data.stove.async_start()
 
     # Aufräumen immer VOR dem Start registrieren, damit auch ein Teilstart sauber endet
     for air in data.air.values():

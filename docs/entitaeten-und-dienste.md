@@ -6,9 +6,11 @@
 
 | Entität | Beschreibung |
 |---|---|
-| `climate.pm_<raum>` | Raumthermostat; Attribute `grund`, `anzeige`, `eingestellt`, `phase`, `naechster_wechsel`, `naechster_wechsel_grund`, `overlay_bis`, `boost_bis`, `zeitplan_temperatur`, `im_zeitblock`, `fenster_offen`, `ziel_backend`, `extern_aus_abgelehnt`, `thermostat_typ` |
+| `climate.pm_<raum>` | Raumthermostat; Attribute `grund`, `anzeige`, `eingestellt`, `phase`, `naechster_wechsel`, `naechster_wechsel_grund`, `overlay_bis`, `boost_bis`, `zeitplan_temperatur`, `im_zeitblock`, `fenster_offen`, `lueften_bis`, `lueften_quelle`, `lueftungserkennung`, `ofen_rolle`, `ziel_backend`, `extern_aus_abgelehnt`, `thermostat_typ` |
 | `sensor.pm_<raum>_grund` | Grund der aktuellen Solltemperatur (Enum) |
-| `binary_sensor.pm_<raum>_fenster_offen` | mindestens ein Fenster offen (roh), Attribut `wirksam` |
+| `binary_sensor.pm_<raum>_fenster_offen` | Fenster offen (roh) oder Lüften erkannt/gemeldet; Attribute `wirksam`, `quelle` (`kontakt`, `erkannt`, `manuell`). Auch in Räumen ohne Fenstersensor mit Lüftungserkennung |
+| `button.pm_<raum>_lueften` | Lüften melden: Heizung pausiert, bis die Temperatur wieder steigt (höchstens 15 min) |
+| `switch.pm_ofen` | nur mit einem Ofenraum: Ofen brennt; Attribute `raum`, `quelle` (`fuehler`/`schalter`), `seit`, `bis_spaetestens`, `fuehler_temperatur`, `hoechstwert_raum`, `verdacht` |
 | `sensor.pm_heizung_abwesenheitsphase` | zuhause/komfort/zwischen/halten/fern |
 | `switch.pm_heizung_aktiv` | Hauptschalter Heizung |
 | `sensor.pm_<raum>_luftqualitaet` | gut/mittel/schlecht; Attribute Messwerte, `gruende`, `lueften_noetig`, `lueften_sinnvoll`, `zu_trocken` |
@@ -26,6 +28,8 @@
 | `pm_heizung.boost` | `dauer` (min, optional) |
 | `pm_heizung.set_overlay` | `temperatur`, `dauer` (min; leer = Raumeinstellung, 0 = dauerhaft) |
 | `pm_heizung.clear_overlay` | – (zurück zum Zeitplan, beendet auch Boost) |
+| `pm_heizung.lueften` | `dauer` (min, optional, Standard 15) |
+| `pm_heizung.lueften_beenden` | `fehlalarm` (bool; hebt die Erkennungsschwelle des Raums um 0,2 K) |
 | `pm_heizung.reevaluate` | – (alles neu berechnen und abgleichen) |
 | `pm_heizung.abhaengigkeiten` | – (Antwort: Herkunft aller Entitäten, Cloud-/tado-Abhängigkeiten) |
 | `pm_heizung.entitaet_ersetzen` | `alt`, `neu` (Antwort: geänderte Stellen) |
@@ -36,6 +40,16 @@ Außerdem funktionieren die Standarddienste `climate.set_temperature`, `climate.
 
 ---
 
+
+## Ereignisse
+
+| Ereignis | Daten |
+|---|---|
+| `pm_heizung_lueften` | `raum`, `entity_id`, `aktiv`, `quelle` (`erkannt`/`manuell`), `bis` bzw. `grund` (`wiederanstieg`, `dauer`, `manuell`, `fehlalarm`) |
+| `pm_heizung_ofen` | `raum`, `aktiv`, `quelle` bzw. `grund` (`fuehler`, `schalter`, `abkuehlung`, `hoechstdauer`) |
+| `pm_heizung_ofen_verdacht` | `raum`, `anstieg` (K) – ohne Ofenfühler: Raum wird ungeheizt deutlich wärmer |
+
+---
 
 ## Beispiel: Attribute von `climate.pm_wohnzimmer`
 

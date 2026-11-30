@@ -251,11 +251,21 @@
             "fenster_aktion": "Bei offenem Fenster",
             "aus_mit_frostschutz": "Modus „Aus“ hält Frostschutz",
             "externe_aenderung_uebernehmen": "Änderungen direkt am Thermostat übernehmen",
-            "extern_aus_als_fenster": "Externes Aus als Fensteröffnung werten"
+            "extern_aus_als_fenster": "Externes Aus als Fensteröffnung werten",
+            "lueftungserkennung": "Lüften am Temperatursturz erkennen",
+            "lueftung_schwelle": "Lüften: Temperatursturz in 5 Minuten",
+            "ofen_rolle": "Holz-/Kaminofen",
+            "ofen_fuehler": "Ofenfühler (optional)",
+            "ofen_grundlast": "Ofen: Grundlast im Ofenraum",
+            "ofen_nachbar_absenkung": "Ofen: Absenkung im Nachbarraum"
           },
           "data_description": {
             "externe_aenderung_uebernehmen": "Ein am Thermostat gedrehter Wert wird wie eine manuelle Änderung behandelt. Aus: der Wert wird zurückgesetzt.",
-            "extern_aus_als_fenster": "Für Thermostate mit eigener Fenstererkennung, die dabei auf „aus“ schalten (z. B. tado). An: ein externes „aus“ gilt als offenes Fenster – 30 min Frostschutz, danach geht es normal weiter; solange das Thermostat „aus“ meldet, wird nichts gesendet. Aus: ein externes „aus“ wird zurückgestellt. Vorschlag: an bei tado-Thermostaten ohne Fenstersensor."
+            "extern_aus_als_fenster": "Für Thermostate mit eigener Fenstererkennung, die dabei auf „aus“ schalten (z. B. tado). An: ein externes „aus“ gilt als offenes Fenster – 30 min Frostschutz, danach geht es normal weiter; solange das Thermostat „aus“ meldet, wird nichts gesendet. Aus: ein externes „aus“ wird zurückgestellt. Vorschlag: an bei tado-Thermostaten ohne Fenstersensor.",
+            "lueftungserkennung": "Nur mit externem Temperatursensor. Fällt die Raumtemperatur schnell, pausiert die Heizung wie bei offenem Fenster, bis die Temperatur wieder steigt (höchstens 30 Minuten). Leer = an, wenn kein Fenstersensor eingetragen ist.",
+            "lueftung_schwelle": "Standard 0,8 K. Nach dem Duschen gilt mindestens 2 K. Jeder gemeldete Fehlalarm hebt die Schwelle um 0,2 K an (höchstens 1,6 K).",
+            "ofen_rolle": "Ofenraum: Heizung senkt auf die Grundlast, solange der Ofen brennt, und nutzt danach die Restwärme. Nachbarraum: Zeitplan minus Absenkung, sobald der Raum sich durch den Ofen erwärmt. Der Ofen selbst wird nie gesteuert.",
+            "ofen_fuehler": "Nur im Ofenraum: Temperatursensor am Ofenrohr oder Gehäuse. Ab 45 °C gilt der Ofen als an, unter 35 °C als aus. Ohne Fühler: Schalter „Ofen“."
           }
         },
         "luft": {
@@ -325,6 +335,13 @@
         "dauerhaft": "Dauerhaft (bis „Auto“)"
       }
     },
+    "ofen_rolle": {
+      "options": {
+        "keine": "Kein Einfluss",
+        "ofenraum": "Ofen steht in diesem Raum",
+        "nachbarraum": "Nachbarraum, erhält Ofenwärme"
+      }
+    },
     "fenster_aktion": {
       "options": {
         "frostschutz": "Frostschutztemperatur",
@@ -388,6 +405,8 @@
           "vorheizen": "Vorheizen",
           "fenster": "Fenster offen",
           "fenster_extern": "Fenster (Thermostat)",
+          "lueften": "Lüften",
+          "ofen": "Ofen",
           "sperre": "Sperre",
           "manuell": "Manuell",
           "boost": "Boost",
@@ -431,9 +450,17 @@
         "name": "Lüften empfohlen"
       }
     },
+    "button": {
+      "lueften": {
+        "name": "Lüften"
+      }
+    },
     "switch": {
       "aktiv": {
         "name": "Heizung aktiv"
+      },
+      "ofen": {
+        "name": "Ofen"
       },
       "beratung": {
         "name": "Beratung"
@@ -501,6 +528,26 @@
     "clear_overlay": {
       "name": "Zurück zum Zeitplan",
       "description": "Beendet manuelle Temperatur und Boost."
+    },
+    "lueften": {
+      "name": "Lüften",
+      "description": "Meldet, dass im Raum gelüftet wird: Die Heizung pausiert wie bei offenem Fenster, bis die Temperatur wieder steigt oder die Dauer abläuft.",
+      "fields": {
+        "dauer": {
+          "name": "Dauer",
+          "description": "Minuten; leer = 15 Minuten."
+        }
+      }
+    },
+    "lueften_beenden": {
+      "name": "Lüften beenden",
+      "description": "Beendet das Lüften. Als Fehlalarm gemeldet, wird die Erkennung in diesem Raum unempfindlicher.",
+      "fields": {
+        "fehlalarm": {
+          "name": "Fehlalarm",
+          "description": "Es wurde nicht gelüftet; die Schwelle steigt um 0,2 K."
+        }
+      }
     },
     "reevaluate": {
       "name": "Neu berechnen",

@@ -160,6 +160,14 @@ class PmHeizungClimate(RoomEntity, ClimateEntity, RestoreEntity):
         """pm_heizung.boost."""
         self.room.boost(dauer)
 
+    async def async_service_vent(self, dauer: float | None = None) -> None:
+        """pm_heizung.lueften."""
+        self.room.start_vent(dauer, "manuell")
+
+    async def async_service_vent_end(self, fehlalarm: bool = False) -> None:
+        """pm_heizung.lueften_beenden."""
+        self.room.end_vent("manuell", false_alarm=fehlalarm)
+
     async def async_service_set_overlay(
         self, temperatur: float, dauer: float | None = None
     ) -> None:

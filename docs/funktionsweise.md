@@ -88,32 +88,60 @@ Automationen sprachunabhängig funktionieren.
 ## Wie wird die Solltemperatur bestimmt? (Priorität von oben nach unten)
 
 1. **Modus off** → Thermostat aus (optional Frostschutz)
-2. **Fenster offen** (nach Verzögerung) → Frostschutz bzw. aus – gilt auch im Modus *heat*
+2. **Fenster offen** (nach Verzögerung) → Frostschutz bzw. aus – gilt auch im Modus *heat*;
+   ebenso **Lüften** (erkannt oder gemeldet) und das externe Aus des Thermostats
 3. **Boost** → Maximaltemperatur für X Minuten
 4. **Modus heat** → manuelle Temperatur, dauerhaft
 5. **Auto + manuelles Overlay** → Overlay-Temperatur
 6. **Auto + Sperre mit Wirkung „Heizung aus“** → aus (Sommerbetrieb)
-7. **Auto + Abwesenheit wirksam** → Phasentemperatur
-8. **Auto** → Zeitplan: Blocktemperatur bzw. Komfort im Block, Eco außerhalb
+7. **Auto + Ofen** → Grundlast im Ofenraum bzw. Zeitplan minus Absenkung im Nachbarraum
+   (bei Abwesenheit der niedrigere Wert)
+8. **Auto + Abwesenheit wirksam** → Phasentemperatur
+9. **Auto** → Zeitplan: Blocktemperatur bzw. Komfort im Block, Eco außerhalb
 
 Der Sensor `sensor.pm_<raum>_grund` bzw. das Attribut `grund` nennt die wirksame Stufe:
-`zeitplan`, `abwesenheit`, `vorheizen`, `fenster`, `fenster_extern`, `sperre`, `manuell`, `boost`,
-`aus`, `pausiert`.
+`zeitplan`, `abwesenheit`, `vorheizen`, `fenster`, `fenster_extern`, `lueften`, `ofen`, `sperre`,
+`manuell`, `boost`, `aus`, `pausiert`.
 
-## Wie wird die Solltemperatur bestimmt? (Priorität von oben nach unten)
+## Lüften ohne Fensterkontakt
 
-1. **Modus off** → Thermostat aus (optional Frostschutz)
-2. **Fenster offen** (nach Verzögerung) → Frostschutz bzw. aus – gilt auch im Modus *heat*
-3. **Boost** → Maximaltemperatur für X Minuten
-4. **Modus heat** → manuelle Temperatur, dauerhaft
-5. **Auto + manuelles Overlay** → Overlay-Temperatur
-6. **Auto + Sperre mit Wirkung „Heizung aus“** → aus (Sommerbetrieb)
-7. **Auto + Abwesenheit wirksam** → Phasentemperatur
-8. **Auto** → Zeitplan: Blocktemperatur bzw. Komfort im Block, Eco außerhalb
+Räume ohne Fenstersensor, aber mit externem Temperatursensor erkennen das Lüften am
+**Temperatursturz**: fällt der Raumsensor um mindestens **0,8 K innerhalb von 5 Minuten**
+(Option „Lüften: Temperatursturz in 5 Minuten“), gilt der Grund `lueften` – die Heizung verhält
+sich wie bei offenem Fenster (Frostschutz bzw. aus). Voraussetzungen und Schutz:
 
-Der Sensor `sensor.pm_<raum>_grund` bzw. das Attribut `grund` nennt die wirksame Stufe:
-`zeitplan`, `abwesenheit`, `vorheizen`, `fenster`, `fenster_extern`, `sperre`, `manuell`, `boost`,
-`aus`, `pausiert`.
+* außen mindestens 8 K kälter als innen (Außensensor der Sperre), sonst kühlt Lüften kaum;
+* innerhalb von 60 Minuten nach erkanntem Duschen (Feuchte +10 Prozentpunkte in 20 Minuten)
+  gilt mindestens **2 K**;
+* Sprünge über 3 K zwischen zwei Messwerten zählen als Messfehler;
+* jeder mit `pm_heizung.lueften_beenden` (`fehlalarm: true`) gemeldete Fehlalarm hebt die
+  Schwelle des Raums um 0,2 K an (höchstens 1,6 K).
+
+**Ende:** steigt die Temperatur 3 Minuten lang mindestens 0,3 K über den tiefsten Wert, ist das
+Fenster wieder zu; spätestens nach 30 Minuten (erkannt) bzw. 15 Minuten (Taste, ohne Dauer)
+endet die Pause. Jede eigene Bedienung beendet sie sofort. Gemeldet wird über
+`button.pm_<raum>_lueften` oder `pm_heizung.lueften`. Standard: an in Räumen ohne Fenstersensor.
+
+## Ofenmodus
+
+Für einen Holz- oder Kaminofen. PM Klima steuert den Ofen **nie**, es nimmt nur die Heizung
+zurück. Je Raum wählbar (Option „Holz-/Kaminofen“):
+
+* **Ofenraum:** solange der Ofen brennt, gilt die **Grundlast** (Standard 17 °C) statt Zeitplan
+  bzw. Abwesenheit – nicht „aus“, damit der Raum nach dem Ausgehen nicht auskühlt. Danach
+  **Nachlauf**: die Grundlast bleibt, solange der Raum noch mindestens 0,5 K über dem Plan liegt
+  (höchstens 4 Stunden); so wird die Restwärme genutzt statt weggeheizt.
+* **Nachbarraum:** Zeitplan minus Absenkung (Standard 1 K), sobald der Raum mindestens 0,5 K
+  wärmer ist als beim Ofenstart. Bleibt die Tür zu, ändert sich nichts.
+* Manuelle Werte, Boost, Fenster und Lüften haben Vorrang.
+
+**Erkennung:** Ofenfühler (Temperatursensor am Ofenrohr/Gehäuse) ab 45 °C an, unter 35 °C aus;
+sonst `switch.pm_ofen`. Ohne Fühler endet ein gemeldeter Ofen, wenn der Ofenraum nach
+mindestens 60 Minuten 1 K unter seinen Höchstwert fällt; spätestens nach 8 Stunden immer.
+Steigt der Ofenraum ohne Fühler ungeheizt um 1,5 K in 30 Minuten, gibt es nur das Ereignis
+`pm_heizung_ofen_verdacht` (z. B. für eine Rückfrage per Push), keine Umschaltung.
+
+> Für Räume mit Holzofen ist ein Kohlenmonoxid-Melder dringend angeraten.
 
 ## Abwesenheit & Vorheizen
 

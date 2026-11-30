@@ -251,11 +251,21 @@
             "fenster_aktion": "When window is open",
             "aus_mit_frostschutz": "Mode 'off' keeps frost protection",
             "externe_aenderung_uebernehmen": "Adopt changes made directly on the thermostat",
-            "extern_aus_als_fenster": "Treat external off as window opening"
+            "extern_aus_als_fenster": "Treat external off as window opening",
+            "lueftungserkennung": "Detect airing from a temperature drop",
+            "lueftung_schwelle": "Airing: drop within 5 minutes",
+            "ofen_rolle": "Wood/log stove",
+            "ofen_fuehler": "Stove sensor (optional)",
+            "ofen_grundlast": "Stove: base temperature in stove room",
+            "ofen_nachbar_absenkung": "Stove: setback in adjacent room"
           },
           "data_description": {
             "externe_aenderung_uebernehmen": "A value changed on the device is handled like a manual change. Off: it is reverted.",
-            "extern_aus_als_fenster": "For thermostats with their own window detection that switch to off (e.g. tado). On: an external off counts as an open window – 30 min frost protection, then normal operation; nothing is sent while the thermostat reports off. Off: an external off is reverted. Suggested: on for tado thermostats without window sensor."
+            "extern_aus_als_fenster": "For thermostats with their own window detection that switch to off (e.g. tado). On: an external off counts as an open window – 30 min frost protection, then normal operation; nothing is sent while the thermostat reports off. Off: an external off is reverted. Suggested: on for tado thermostats without window sensor.",
+            "lueftungserkennung": "Requires an external temperature sensor. If the room temperature drops quickly, heating pauses as with an open window until the temperature rises again (at most 30 minutes). Empty = on when no window sensor is configured.",
+            "lueftung_schwelle": "Default 0.8 K. After showering at least 2 K applies. Each reported false alarm raises the threshold by 0.2 K (at most 1.6 K).",
+            "ofen_rolle": "Stove room: heating drops to the base temperature while the stove burns and uses the residual heat afterwards. Adjacent room: schedule minus setback once the room warms up from the stove. The stove itself is never controlled.",
+            "ofen_fuehler": "Stove room only: temperature sensor on the flue or casing. From 45 °C the stove counts as on, below 35 °C as off. Without a sensor: switch 'Stove'."
           }
         },
         "luft": {
@@ -325,6 +335,13 @@
         "dauerhaft": "Permanently (until auto)"
       }
     },
+    "ofen_rolle": {
+      "options": {
+        "keine": "No influence",
+        "ofenraum": "Stove is in this room",
+        "nachbarraum": "Adjacent room, receives stove heat"
+      }
+    },
     "fenster_aktion": {
       "options": {
         "frostschutz": "Frost protection",
@@ -388,6 +405,8 @@
           "vorheizen": "Preheating",
           "fenster": "Window open",
           "fenster_extern": "Window (thermostat)",
+          "lueften": "Airing",
+          "ofen": "Stove",
           "sperre": "Locked",
           "manuell": "Manual",
           "boost": "Boost",
@@ -431,9 +450,17 @@
         "name": "Ventilation advised"
       }
     },
+    "button": {
+      "lueften": {
+        "name": "Airing"
+      }
+    },
     "switch": {
       "aktiv": {
         "name": "Heating active"
+      },
+      "ofen": {
+        "name": "Stove"
       },
       "beratung": {
         "name": "Advice"
@@ -501,6 +528,26 @@
     "clear_overlay": {
       "name": "Clear overlay",
       "description": "Ends manual overlay and boost."
+    },
+    "lueften": {
+      "name": "Airing",
+      "description": "Reports that the room is being aired: heating pauses as with an open window until the temperature rises again or the duration ends.",
+      "fields": {
+        "dauer": {
+          "name": "Duration",
+          "description": "Minutes; empty = 15 minutes."
+        }
+      }
+    },
+    "lueften_beenden": {
+      "name": "End airing",
+      "description": "Ends airing. Reported as false alarm, detection in this room becomes less sensitive.",
+      "fields": {
+        "fehlalarm": {
+          "name": "False alarm",
+          "description": "No airing took place; the threshold rises by 0.2 K."
+        }
+      }
     },
     "reevaluate": {
       "name": "Re-evaluate",

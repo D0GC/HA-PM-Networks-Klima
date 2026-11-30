@@ -2,6 +2,29 @@
 
 Alle nennenswerten Änderungen an PM Klima.
 
+Ab 2026.11.1 zählt PM Klima Versionen als Kalenderversion `JJJJ.MM.N` (Tag `vJJJJ.MM.N`).
+Home Assistant und HACS erkennen 2026.11.1 als neuer als 2.1.2.
+
+## 2026.11.1 – Lüften ohne Fensterkontakt und Ofenmodus
+
+* **Lüftungserkennung** für Räume ohne Fenstersensor: Temperatursturz am externen Raumsensor
+  (Standard 0,8 K in 5 min, nach dem Duschen mindestens 2 K, nur bei mindestens 8 K Unterschied
+  zu außen) → Grund `lueften`, Heizung wie bei offenem Fenster, bis die Temperatur wieder steigt
+  (0,3 K für 3 min, höchstens 30 min). Je Raum ein- und ausschaltbar, Standard: an ohne
+  Fenstersensor.
+* **Lüften melden:** `button.pm_<raum>_lueften` und Dienst `pm_heizung.lueften` (Standard
+  15 min); `pm_heizung.lueften_beenden` mit `fehlalarm` macht die Erkennung des Raums
+  unempfindlicher. `binary_sensor.pm_<raum>_fenster_offen` zeigt das Lüften mit an (Attribut
+  `quelle`), damit Auswertungen auch ohne Kontakt Fensterzeiten haben.
+* **Ofenmodus:** Rolle je Raum (Ofenraum, Nachbarraum), Ofenfühler optional, `switch.pm_ofen`.
+  Ofenraum hält die Grundlast (Standard 17 °C) und nutzt danach die Restwärme, Nachbarräume
+  nehmen den Zeitplan um 1 K zurück, sobald sie mitwärmen. Ende über Fühler, Schalter,
+  Abkühlung oder nach 8 h. Ohne Fühler meldet `pm_heizung_ofen_verdacht` einen ungeheizten
+  Anstieg.
+* Neue Gründe `lueften` und `ofen`, Ereignisse `pm_heizung_lueften`, `pm_heizung_ofen`.
+* Neue Plattform `button`. Bestehende Räume bleiben unverändert, außer dass Räume ohne
+  Fenstersensor mit externem Temperatursensor die Lüftungserkennung erhalten.
+
 ## 2.1.2
 
 * Anpassung an Home Assistant 2026.11: Die Climate-Entität nutzt `native_temperature_unit`,

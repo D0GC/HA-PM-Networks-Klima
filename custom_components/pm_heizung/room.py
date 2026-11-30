@@ -7,7 +7,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.climate import (
     ATTR_CURRENT_HUMIDITY,
@@ -73,7 +73,12 @@ from .const import (
     CONF_OVERLAY_MODE,
     CONF_SCHEDULE,
     CONF_SCHEDULE_ATTR,
+    CONF_STOVE_BASE,
+    CONF_STOVE_NEIGHBOR_SETBACK,
+    CONF_STOVE_ROLE,
     CONF_TEMP_SENSOR,
+    CONF_VENT_DETECT,
+    CONF_VENT_DROP,
     CONF_WINDOW_ACTION,
     CONF_WINDOW_CLOSE_DELAY,
     CONF_WINDOW_OPEN_DELAY,
@@ -88,11 +93,15 @@ from .const import (
     DEFAULT_OVERLAY_MINUTES,
     DEFAULT_OVERLAY_MODE,
     DEFAULT_SCHEDULE_ATTR,
+    DEFAULT_STOVE_BASE,
+    DEFAULT_STOVE_NEIGHBOR_SETBACK,
     DEFAULT_TEMP_STEP,
+    DEFAULT_VENT_DROP,
     DEFAULT_WINDOW_CLOSE_DELAY,
     DEFAULT_WINDOW_OPEN_DELAY,
     DOMAIN,
     ECHO_GRACE_SECONDS,
+    EVENT_VENT,
     EXT_WINDOW_MINUTES,
     ISSUE_BACKEND_MISSING,
     ISSUE_EXT_OFF,
@@ -129,15 +138,41 @@ from .const import (
     REASON_PAUSED,
     REASON_PREHEAT,
     REASON_SCHEDULE,
+    REASON_STOVE,
+    REASON_VENT,
     REASON_WINDOW,
     REASON_WINDOW_EXT,
+    SHOWER_RISE,
+    SHOWER_WINDOW_MIN,
+    STOVE_NEIGHBOR_GAIN,
+    STOVE_ROLE_NEIGHBOR,
+    STOVE_ROLE_NONE,
+    STOVE_ROLE_STOVE,
+    STOVE_TAIL_MARGIN,
+    STOVE_TAIL_MAX_HOURS,
     TEMP_TOLERANCE,
+    VENT_DETECTED_MINUTES,
+    VENT_DROP_MAX,
+    VENT_DROP_SHOWER,
+    VENT_FALSE_ALARM_STEP,
+    VENT_MANUAL_MINUTES,
+    VENT_MAX_JUMP,
+    VENT_MIN_OUTDOOR_DIFF,
+    VENT_MIN_SECONDS,
+    VENT_RISE,
+    VENT_RISE_SECONDS,
+    VENT_SHOWER_HOLD_MIN,
+    VENT_STALE_MIN,
+    VENT_WINDOW_MIN,
     VERIFY_SECONDS,
     WARN_THROTTLE,
     WINDOW_ACTION_FROST,
 )
 from .logic import away_temperature, clamp, fmt_temp, fmt_time, round_step
 from .sprache import t
+
+if TYPE_CHECKING:
+    from .ofen import Stove
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -217,6 +252,10 @@ class RoomPersist:
     boost_until: datetime | None = None
     extern_off_rejected: int = 0  # abgelehnte „aus“-Befehle vom Backend
     ext_window_until: datetime | None = None  # externes „aus“ als Fensteröffnung
+    vent_until: datetime | None = None  # Lüften (erkannt oder gemeldet) ohne Fensterkontakt
+    vent_source: str | None = None  # „erkannt“ oder „manuell“
+    vent_started: datetime | None = None
+    vent_extra: float = 0.0  # Zuschlag zur Erkennungsschwelle nach Fehlalarmen
 
     def as_dict(self) -> dict[str, Any]:
         """Serialisieren."""
@@ -232,6 +271,10 @@ class RoomPersist:
             "ext_window_until": (
                 self.ext_window_until.isoformat() if self.ext_window_until else None
             ),
+            "vent_until": self.vent_until.isoformat() if self.vent_until else None,
+            "vent_source": self.vent_source,
+            "vent_started": self.vent_started.isoformat() if self.vent_started else None,
+            "vent_extra": self.vent_extra,
         }
 
     @classmethod
@@ -250,6 +293,10 @@ class RoomPersist:
             boost_until=_parse_dt(data.get("boost_until")),
             extern_off_rejected=int(_float(data.get("extern_off_rejected")) or 0),
             ext_window_until=_parse_dt(data.get("ext_window_until")),
+            vent_until=_parse_dt(data.get("vent_until")),
+            vent_source=data.get("vent_source"),
+            vent_started=_parse_dt(data.get("vent_started")),
+            vent_extra=_float(data.get("vent_extra")) or 0.0,
         )
 
 
@@ -294,6 +341,15 @@ class RoomController:
         self._off_rejects: deque[datetime] = deque(maxlen=20)
         self._off_hold_level = 0
         self._issue_active = False
+        # Lüftungserkennung: Messwerte des Raumsensors und der Feuchte
+        self._temps: deque[tuple[datetime, float]] = deque(maxlen=120)
+        self._hums: deque[tuple[datetime, float]] = deque(maxlen=240)
+        self._vent_min: float | None = None
+        # Ofen (gesetzt in __init__.py, wenn ein Raum die Rolle „Ofenraum“ hat)
+        self.stove: Stove | None = None
+        self._stove_tail_until: datetime | None = None  # Nachlauf im Ofenraum
+        self._stove_start_temp: float | None = None  # Nachbarraum: Temperatur beim Ofenstart
+        self._stove_neighbor_warm = False
 
     # --- Konfiguration ---------------------------------------------------
     def _get(self, key: str, default: Any) -> Any:
@@ -356,6 +412,41 @@ class RoomController:
             return bool(value)
         return not self.windows and any(is_tado(k) for k in self.backend_kinds().values())
 
+    @property
+    def vent_detect(self) -> bool:
+        """Lüften am Temperatursturz erkennen (Standard: nur ohne Fenstersensor).
+
+        Ohne externen Raumsensor nicht möglich (das Thermostat misst am Heizkörper).
+        """
+        if not self.data.get(CONF_TEMP_SENSOR):
+            return False
+        value = self.data.get(CONF_VENT_DETECT)
+        if value is not None:
+            return bool(value)
+        return not self.windows
+
+    @property
+    def vent_drop(self) -> float:
+        """Erkennungsschwelle (K in 5 min) inkl. Zuschlag nach Fehlalarmen."""
+        base = float(self._get(CONF_VENT_DROP, DEFAULT_VENT_DROP))
+        return min(max(base, base + self.persist.vent_extra), max(base, VENT_DROP_MAX))
+
+    def vent_active(self, now: datetime | None = None) -> bool:
+        until = self.persist.vent_until
+        return until is not None and until > (now or dt_util.utcnow())
+
+    @property
+    def stove_role(self) -> str:
+        return str(self._get(CONF_STOVE_ROLE, STOVE_ROLE_NONE))
+
+    @property
+    def stove_base(self) -> float:
+        return float(self._get(CONF_STOVE_BASE, DEFAULT_STOVE_BASE))
+
+    @property
+    def stove_neighbor_setback(self) -> float:
+        return float(self._get(CONF_STOVE_NEIGHBOR_SETBACK, DEFAULT_STOVE_NEIGHBOR_SETBACK))
+
     def ext_window_active(self, now: datetime | None = None) -> bool:
         until = self.persist.ext_window_until
         return until is not None and until > (now or dt_util.utcnow())
@@ -402,11 +493,17 @@ class RoomController:
                 p.preset = None
         if p.ext_window_until and p.ext_window_until <= now:
             p.ext_window_until = None
+        if p.vent_until and p.vent_until <= now:
+            p.vent_until = p.vent_source = p.vent_started = None
         self._arm_timers()
 
         # Fenster beim Start ohne Verzögerung übernehmen
         self._update_window_raw()
         self.window.effective_open = self.window.raw_open
+        # Ausgangswerte für die Lüftungserkennung
+        self._record_humidity(now)
+        if (value := self._sensor_temperature()) is not None:
+            self._temps.append((now, value))
 
         tracked = list(
             dict.fromkeys(
@@ -430,6 +527,10 @@ class RoomController:
                 async_track_state_change_event(self.hass, tracked, self._async_on_state)
             )
         self._unsubs.append(self.central.add_listener(self._async_on_central))
+        if self.stove is not None and self.stove_role != STOVE_ROLE_NONE:
+            if self.stove.active and self.stove_role == STOVE_ROLE_NEIGHBOR:
+                self._stove_start_temp = self.current_temperature()
+            self._unsubs.append(self.stove.add_listener(self._async_on_stove))
         self._started = True
         # Erst senden, wenn Home Assistant vollständig gestartet ist (Zeitplan,
         # Anwesenheit usw. sind dann geladen) – bis dahin nur berechnen.
@@ -522,6 +623,10 @@ class RoomController:
             self._at("extwin", p.ext_window_until, self._ext_window_expired)
         else:
             self._cancel("extwin")
+        if p.vent_until:
+            self._at("vent", p.vent_until, lambda: self.end_vent("dauer"))
+        else:
+            self._cancel("vent")
 
     @callback
     def _ext_window_expired(self) -> None:
@@ -535,6 +640,240 @@ class RoomController:
         if self.persist.ext_window_until is not None:
             self.persist.ext_window_until = None
             self._cancel("extwin")
+
+    def _clear_user_overrides(self) -> None:
+        """Eigene Bedienung beendet Fenster (Thermostat) und Lüften."""
+        self._clear_ext_window()
+        if self.persist.vent_until is not None:
+            self._clear_vent()
+
+    def _clear_vent(self) -> None:
+        p = self.persist
+        p.vent_until = p.vent_source = p.vent_started = None
+        self._vent_min = None
+        self._cancel("vent")
+        self._cancel("ventrise")
+
+    # --- Lüften ----------------------------------------------------------
+    @callback
+    def start_vent(self, minutes: float | None = None, source: str = "manuell") -> None:
+        """Lüften beginnen: Heizung wie bei offenem Fenster, bis die Temperatur wieder steigt."""
+        now = dt_util.utcnow()
+        default = VENT_MANUAL_MINUTES if source == "manuell" else VENT_DETECTED_MINUTES
+        mins = float(minutes) if minutes else default
+        p = self.persist
+        p.vent_until = now + timedelta(minutes=mins)
+        p.vent_source = source
+        p.vent_started = now
+        self._vent_min = self._sensor_temperature()
+        self._cancel("ventrise")
+        _LOGGER.info(
+            "%s: Lüften (%s) – Heizung pausiert bis spätestens %s",
+            self.name,
+            source,
+            dt_util.as_local(p.vent_until).strftime("%H:%M"),
+        )
+        self._arm_timers()
+        self._persist_changed()
+        self.hass.bus.async_fire(
+            EVENT_VENT,
+            {
+                "raum": self.name,
+                "entity_id": f"climate.pm_{slugify(self.name)}",
+                "aktiv": True,
+                "quelle": source,
+                "bis": p.vent_until.isoformat(),
+            },
+        )
+        self.evaluate()
+
+    @callback
+    def end_vent(self, reason: str = "manuell", false_alarm: bool = False) -> None:
+        """Lüften beenden; ein Fehlalarm hebt die Erkennungsschwelle dieses Raums an."""
+        p = self.persist
+        if p.vent_until is None:
+            return
+        source = p.vent_source
+        if false_alarm and source == "erkannt":
+            base = float(self._get(CONF_VENT_DROP, DEFAULT_VENT_DROP))
+            p.vent_extra = round(
+                min(p.vent_extra + VENT_FALSE_ALARM_STEP, max(0.0, VENT_DROP_MAX - base)), 2
+            )
+        _LOGGER.info("%s: Lüften beendet (%s)", self.name, reason)
+        self._clear_vent()
+        self._persist_changed()
+        self.hass.bus.async_fire(
+            EVENT_VENT,
+            {
+                "raum": self.name,
+                "entity_id": f"climate.pm_{slugify(self.name)}",
+                "aktiv": False,
+                "quelle": source,
+                "grund": "fehlalarm" if false_alarm else reason,
+            },
+        )
+        self.evaluate()
+
+    def _sensor_temperature(self) -> float | None:
+        """Wert des externen Raumsensors (nicht des Thermostats)."""
+        if not (sensor := self.data.get(CONF_TEMP_SENSOR)):
+            return None
+        st = self.hass.states.get(sensor)
+        return _float(st.state) if st else None
+
+    def _shower_recent(self, now: datetime) -> bool:
+        """In der letzten Stunde Duschen erkannt (Feuchteanstieg wie im Luft-Modul)?"""
+        horizon = now - timedelta(minutes=VENT_SHOWER_HOLD_MIN)
+        window = timedelta(minutes=SHOWER_WINDOW_MIN)
+        values = list(self._hums)
+        for i, (t_i, rh_i) in enumerate(values):
+            if t_i < horizon:
+                continue
+            before = [rh for t_j, rh in values[: i + 1] if t_i - t_j <= window]
+            if before and rh_i - min(before) >= SHOWER_RISE:
+                return True
+        return False
+
+    def _record_humidity(self, now: datetime) -> None:
+        rh = self.current_humidity()
+        if rh is None or (self._hums and self._hums[-1][1] == rh):
+            return
+        self._hums.append((now, rh))
+
+    def _on_room_temperature(self) -> None:
+        """Neuer Wert des Raumsensors: Lüften erkennen bzw. sein Ende."""
+        value = self._sensor_temperature()
+        if value is None:
+            return
+        now = dt_util.utcnow()
+        if self._temps and abs(value - self._temps[-1][1]) > VENT_MAX_JUMP:
+            _LOGGER.debug("%s: Messwert %s verworfen (Sprung)", self.name, value)
+            return
+        self._temps.append((now, value))
+        # Ältere Werte verwerfen, den letzten davor aber behalten: Er galt bis zum nächsten
+        # Messwert (Sensoren melden nur Änderungen).
+        stale = now - timedelta(minutes=VENT_STALE_MIN)
+        while len(self._temps) > 2 and self._temps[1][0] < stale:
+            self._temps.popleft()
+        if self.vent_active(now):
+            self._track_vent_end(now, value)
+        elif self.vent_detect:
+            self._detect_vent(now, value)
+
+    def _detect_vent(self, now: datetime, value: float) -> None:
+        p = self.persist
+        if self.window.raw_open or p.hvac_mode == HVACMode.OFF or not self.central.state.aktiv:
+            return
+        outdoor = self.central.outdoor_temperature()
+        if outdoor is not None and value - outdoor < VENT_MIN_OUTDOOR_DIFF:
+            return
+        horizon = now - timedelta(minutes=VENT_WINDOW_MIN)
+        recent: list[float] = []
+        for i, (_t, v) in enumerate(self._temps):
+            nxt = self._temps[i + 1][0] if i + 1 < len(self._temps) else now
+            if nxt >= horizon:  # Wert galt (auch) innerhalb des Zeitfensters
+                recent.append(v)
+        if len(recent) < 2:
+            return
+        threshold = self.vent_drop
+        if self._shower_recent(now):
+            threshold = max(threshold, VENT_DROP_SHOWER)
+        if max(recent) - value >= threshold - TEMP_TOLERANCE:
+            _LOGGER.info(
+                "%s: Temperatursturz %.1f K in %d min – Lüften erkannt",
+                self.name,
+                max(recent) - value,
+                VENT_WINDOW_MIN,
+            )
+            self.start_vent(VENT_DETECTED_MINUTES, "erkannt")
+
+    def _track_vent_end(self, now: datetime, value: float) -> None:
+        """Tiefsten Wert merken; steigt es 3 min lang 0,3 K darüber, ist das Fenster zu."""
+        if self._vent_min is None or value < self._vent_min:
+            self._vent_min = value
+            self._cancel("ventrise")
+            return
+        if value < self._vent_min + VENT_RISE - TEMP_TOLERANCE:
+            self._cancel("ventrise")
+            return
+        if "ventrise" in self._timers:
+            return
+        started = self.persist.vent_started
+        wait = VENT_RISE_SECONDS
+        if started is not None:
+            wait = max(wait, VENT_MIN_SECONDS - (now - started).total_seconds())
+
+        @callback
+        def _confirm() -> None:
+            current = self._sensor_temperature()
+            if (
+                current is not None
+                and self._vent_min is not None
+                and current >= self._vent_min + VENT_RISE - TEMP_TOLERANCE
+            ):
+                self.end_vent("wiederanstieg")
+
+        self._later("ventrise", wait, _confirm)
+
+    # --- Ofen ------------------------------------------------------------
+    @callback
+    def _async_on_stove(self) -> None:
+        stove = self.stove
+        if stove is None:
+            return
+        if stove.active:
+            self._stove_tail_until = None
+            if self._stove_start_temp is None:
+                self._stove_start_temp = self.current_temperature()
+        else:
+            if (
+                self.stove_role == STOVE_ROLE_STOVE
+                and self.desired is not None
+                and self.desired.planned_reason == REASON_STOVE
+            ):
+                self._stove_tail_until = dt_util.utcnow() + timedelta(hours=STOVE_TAIL_MAX_HOURS)
+            self._stove_start_temp = None
+            self._stove_neighbor_warm = False
+        self._update_stove_neighbor()
+        self.evaluate()
+
+    def _update_stove_neighbor(self) -> None:
+        """Nachbarraum gilt als mitgewärmt, sobald er 0,5 K wärmer ist als beim Ofenstart."""
+        if (
+            self.stove_role != STOVE_ROLE_NEIGHBOR
+            or self.stove is None
+            or not self.stove.active
+            or self._stove_neighbor_warm
+            or self._stove_start_temp is None
+        ):
+            return
+        current = self.current_temperature()
+        if current is not None and current >= self._stove_start_temp + STOVE_NEIGHBOR_GAIN:
+            _LOGGER.info("%s: erwärmt sich durch den Ofen – Zeitplan zurückgenommen", self.name)
+            self._stove_neighbor_warm = True
+
+    def _stove_target(self, planned: float, now: datetime) -> float | None:
+        """Sollwert im Ofenmodus oder None (Ofen wirkt hier nicht)."""
+        stove = self.stove
+        role = self.stove_role
+        if stove is None or role == STOVE_ROLE_NONE:
+            return None
+        if role == STOVE_ROLE_STOVE:
+            if stove.active:
+                return min(planned, self.stove_base)
+            tail = self._stove_tail_until
+            current = self.current_temperature()
+            if (
+                tail is not None
+                and tail > now
+                and current is not None
+                and current >= planned + STOVE_TAIL_MARGIN
+            ):
+                return min(planned, self.stove_base)
+            return None
+        if role == STOVE_ROLE_NEIGHBOR and stove.active and self._stove_neighbor_warm:
+            return planned - self.stove_neighbor_setback
+        return None
 
     @callback
     def _overlay_expired(self) -> None:
@@ -577,6 +916,12 @@ class RoomController:
             self._handle_backend_change(event)
         if entity_id in self.windows:
             self._handle_window_change()
+        if entity_id == self.data.get(CONF_TEMP_SENSOR):
+            self._record_humidity(dt_util.utcnow())
+            self._on_room_temperature()
+            self._update_stove_neighbor()
+        elif entity_id == self.data.get(CONF_HUMIDITY_SENSOR) or entity_id in self.backends:
+            self._record_humidity(dt_util.utcnow())
         self.evaluate()
 
     def _update_window_raw(self) -> None:
@@ -640,7 +985,7 @@ class RoomController:
 
         max_minutes begrenzt die Dauer.
         """
-        self._clear_ext_window()
+        self._clear_user_overrides()
         p = self.persist
         p.overlay_active = True
         p.overlay_temp = (
@@ -663,7 +1008,7 @@ class RoomController:
     @callback
     def clear_overlay(self) -> None:
         """Overlay und Boost beenden."""
-        self._clear_ext_window()
+        self._clear_user_overrides()
         self._clear_overlay()
         self.persist.boost_until = None
         if self.persist.preset == PRESET_BOOST:
@@ -679,7 +1024,7 @@ class RoomController:
         auto -> Overlay, heat -> dauerhafter Handwert, off -> Wechsel auf heat mit diesem
         Wert.
         """
-        self._clear_ext_window()
+        self._clear_user_overrides()
         temperature = clamp(temperature, self.min_temp, self.max_temp)
         p = self.persist
         if hvac_mode == HVACMode.OFF:
@@ -725,7 +1070,7 @@ class RoomController:
 
         heat übernimmt den letzten Handwert; heat und off beenden Overlay und Boost.
         """
-        self._clear_ext_window()
+        self._clear_user_overrides()
         p = self.persist
         old = p.hvac_mode
         if hvac_mode == HVACMode.HEAT and old != HVACMode.HEAT:
@@ -746,7 +1091,7 @@ class RoomController:
     @callback
     def set_preset(self, preset: str) -> None:
         """Preset setzen („zeitplan“ = zurück zum Zeitplan, „manuell“ = Wert halten)."""
-        self._clear_ext_window()
+        self._clear_user_overrides()
         p = self.persist
         if preset == PRESET_BOOST:
             self.boost(None)
@@ -782,7 +1127,7 @@ class RoomController:
     @callback
     def boost(self, minutes: float | None) -> None:
         """Boost: Höchsttemperatur für X Minuten."""
-        self._clear_ext_window()
+        self._clear_user_overrides()
         mins = (
             float(minutes)
             if minutes
@@ -846,6 +1191,12 @@ class RoomController:
         else:
             planned, planned_reason = base, REASON_SCHEDULE
 
+        # Ofen: ersetzt nur Zeitplan und Abwesenheit (bei Abwesenheit gilt der niedrigere Wert)
+        if planned is not None and planned_reason in (REASON_SCHEDULE, REASON_AWAY, REASON_PREHEAT):
+            stove_value = self._stove_target(planned, now)
+            if stove_value is not None:
+                planned, planned_reason = stove_value, REASON_STOVE
+
         low = min(self.min_temp, self.frost)
         if planned is not None:
             planned = clamp(planned, low, self.max_temp)
@@ -858,6 +1209,10 @@ class RoomController:
             action = self._get(CONF_WINDOW_ACTION, WINDOW_ACTION_FROST)
             target = self.frost if action == WINDOW_ACTION_FROST else None
             reason = REASON_WINDOW
+        elif self.vent_active(now):
+            action = self._get(CONF_WINDOW_ACTION, WINDOW_ACTION_FROST)
+            target = self.frost if action == WINDOW_ACTION_FROST else None
+            reason = REASON_VENT
         elif self.ext_window_active(now):
             target, reason = self.frost, REASON_WINDOW_EXT
         elif boost_active:
@@ -875,6 +1230,7 @@ class RoomController:
                 p.overlay_until if p.overlay_active else None,
                 p.boost_until if boost_active else None,
                 p.ext_window_until,
+                p.vent_until,
             )
             if t is not None and t > now
         ]
@@ -895,6 +1251,12 @@ class RoomController:
         if not self._started:
             return
         new = self.compute()
+        if (
+            self._stove_tail_until is not None
+            and new.planned_reason != REASON_STOVE
+            and not (self.stove and self.stove.active)
+        ):
+            self._stove_tail_until = None  # Nachlauf beendet: Restwärme aufgebraucht
         changed = self.desired is None or (
             new.target != self.desired.target or new.reason != self.desired.reason
         )
@@ -1493,6 +1855,10 @@ class RoomController:
             if d.planned is not None and p.hvac_mode != HVACMode.OFF:
                 text += f" ({tx('then', value=temp(d.planned))})"
             return text
+        if d.reason == REASON_VENT and p.vent_until:
+            label = tx("vent_detected" if p.vent_source == "erkannt" else "vent")
+            value = tx("frost") if d.target is not None else tx("off")
+            return f"{label} · {value} {tx('until', time=when(p.vent_until))}"
         if d.reason == REASON_WINDOW_EXT and p.ext_window_until:
             until = tx("until", time=when(p.ext_window_until))
             return f"{tx('window_ext')} · {tx('frost')} {until}"
@@ -1512,6 +1878,11 @@ class RoomController:
             return f"{tx('away')} · {temp(d.target)}"
         if d.reason == REASON_PREHEAT:
             return f"{tx('preheat')} · {temp(d.target)}"
+        if d.reason == REASON_STOVE:
+            label = "stove_neighbor" if self.stove_role == STOVE_ROLE_NEIGHBOR else "stove"
+            if self.stove is not None and not self.stove.active:
+                label = "stove_tail"
+            return f"{tx(label)} · {temp(d.target)}"
         text = f"{tx('schedule')} · {temp(d.target)}"
         if d.next_change:
             text += f" {tx('until', time=when(d.next_change))}"
@@ -1534,6 +1905,8 @@ class RoomController:
             return "unbekannt"
         if p.ext_window_until and d.next_change == p.ext_window_until:
             return "fenster_extern_ende"
+        if p.vent_until and d.next_change == p.vent_until:
+            return "lueften_ende"
         if p.boost_until and d.next_change == p.boost_until:
             return "boost_ende"
         if p.hvac_mode == HVACMode.HEAT:
@@ -1567,7 +1940,11 @@ class RoomController:
                 else None
             ),
             "boost_bis": p.boost_until.isoformat() if p.boost_until else None,
-            "fenster_offen": self.window.effective_open,
+            "fenster_offen": self.window.effective_open or self.vent_active(),
+            "lueften_bis": p.vent_until.isoformat() if self.vent_active() else None,
+            "lueften_quelle": p.vent_source if self.vent_active() else None,
+            "lueftungserkennung": self.vent_detect,
+            "ofen_rolle": self.stove_role if self.stove is not None else None,
             "ziel_backend": "aus" if d and d.target is None else (d.target if d else None),
             "extern_aus_abgelehnt": p.extern_off_rejected,
             "fenster_extern_bis": p.ext_window_until.isoformat() if p.ext_window_until else None,
@@ -1588,6 +1965,20 @@ class RoomController:
             "name": self.name,
             "data": self.data,
             "persist": self.persist.as_dict(),
+            "vent": {
+                "detect": self.vent_detect,
+                "drop": self.vent_drop,
+                "min": self._vent_min,
+                "temps": [(t_i.isoformat(), v) for t_i, v in self._temps],
+            },
+            "stove": {
+                "role": self.stove_role,
+                "tail_until": self._stove_tail_until.isoformat()
+                if self._stove_tail_until
+                else None,
+                "start_temp": self._stove_start_temp,
+                "neighbor_warm": self._stove_neighbor_warm,
+            },
             "window": {
                 "raw_open": self.window.raw_open,
                 "effective_open": self.window.effective_open,

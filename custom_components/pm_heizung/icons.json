@@ -13,7 +13,9 @@
           "boost": "mdi:rocket-launch",
           "aus": "mdi:radiator-off",
           "pausiert": "mdi:pause-circle-outline",
-          "fenster_extern": "mdi:window-open"
+          "fenster_extern": "mdi:window-open",
+          "lueften": "mdi:window-open-variant",
+          "ofen": "mdi:fireplace"
         }
       },
       "abwesenheitsphase": {
@@ -62,6 +64,12 @@
         "state": {
           "off": "mdi:air-purifier-off"
         }
+      },
+      "ofen": {
+        "default": "mdi:fireplace",
+        "state": {
+          "off": "mdi:fireplace-off"
+        }
       }
     },
     "binary_sensor": {
@@ -70,6 +78,11 @@
         "state": {
           "on": "mdi:window-open-variant"
         }
+      }
+    },
+    "button": {
+      "lueften": {
+        "default": "mdi:window-open-variant"
       }
     }
   },
@@ -88,6 +101,12 @@
     },
     "beratung_testen": {
       "service": "mdi:message-question-outline"
+    },
+    "lueften": {
+      "service": "mdi:window-open-variant"
+    },
+    "lueften_beenden": {
+      "service": "mdi:window-closed-variant"
     }
   }
 }

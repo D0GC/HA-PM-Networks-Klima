@@ -24,6 +24,7 @@ from .backend import async_describe_entities, entity_exists
 from .const import (
     ATTR_CHANNEL,
     ATTR_DURATION,
+    ATTR_FALSE_ALARM,
     ATTR_NEW,
     ATTR_OLD,
     ATTR_TEMPERATURE,
@@ -42,6 +43,8 @@ from .const import (
     SERVICE_REEVALUATE,
     SERVICE_REPLACE_ENTITY,
     SERVICE_SET_OVERLAY,
+    SERVICE_VENT,
+    SERVICE_VENT_END,
     SUBENTRY_ROOM,
 )
 
@@ -180,6 +183,22 @@ def async_setup_services(hass: HomeAssistant) -> None:
             vol.Optional(ATTR_DURATION): DURATION,
         },
         func="async_service_set_overlay",
+    )
+    service.async_register_platform_entity_service(
+        hass,
+        DOMAIN,
+        SERVICE_VENT,
+        entity_domain=CLIMATE_DOMAIN,
+        schema={vol.Optional(ATTR_DURATION): DURATION},
+        func="async_service_vent",
+    )
+    service.async_register_platform_entity_service(
+        hass,
+        DOMAIN,
+        SERVICE_VENT_END,
+        entity_domain=CLIMATE_DOMAIN,
+        schema={vol.Optional(ATTR_FALSE_ALARM, default=False): cv.boolean},
+        func="async_service_vent_end",
     )
     service.async_register_platform_entity_service(
         hass,
