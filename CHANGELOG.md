@@ -16,6 +16,8 @@ Funktional unverändert gegenüber 2026.12.1. Diese Version ändert nur die Lize
   privaten Nutzung bleibt vorgesehen. Vervielfältigen, Verändern, Weitergeben und Verkaufen sind ohne schriftliche
   Zustimmung nicht gestattet.
 * **Regeln für KI-Assistenten.** Neue `AGENTS.md` und `CLAUDE.md` wie in den übrigen Repositorys von PM Networks.
+* **Releases ohne Handarbeit.** Erhöht ein Merge auf `main` die Version in `manifest.json`, legt der Release-Workflow
+  nach grünen Prüfungen Tag und Release selbst an. Den Text liefert wie bisher der passende Abschnitt dieses Changelogs.
 * **README.** Lizenz-Badge „proprietär“ und ein Abschnitt „Lizenz“; der Test zur Lizenzdatei prüft jetzt die neue Lizenz.
 
 ### Hinweise zum Update
