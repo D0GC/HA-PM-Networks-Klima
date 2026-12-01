@@ -1,21 +1,45 @@
-MIT License
+Copyright (c) 2026 PM Networks. Alle Rechte vorbehalten. / All rights reserved.
 
-Copyright (c) 2026 PM Networks
+PM Klima
+https://github.com/D0GC/HA-PM-Networks-Klima
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+DEUTSCH
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+Diese Software einschließlich Quellcode, Gestaltung, Symbolen, Texten und Dokumentation ist urheberrechtlich
+geschütztes Eigentum von PM Networks. Sie wird nicht unter einer freien oder quelloffenen Lizenz bereitgestellt.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+Ohne vorherige schriftliche Zustimmung von PM Networks ist es nicht gestattet, diese Software ganz oder in Teilen
+zu vervielfältigen, zu verändern, zu bearbeiten, zu übersetzen, abgeleitete Werke daraus zu erstellen, sie zu
+verbreiten, öffentlich zugänglich zu machen, unterzulizenzieren oder zu verkaufen. Das gilt auch für die Verwendung
+als Trainings-, Vorlage- oder Eingabematerial für Systeme der künstlichen Intelligenz sowie für automatisierte
+Bearbeitungen durch KI-Assistenten im Auftrag Dritter.
+
+Die Einsicht in ein öffentlich zugängliches Repository und die Installation über die dafür vorgesehenen Wege zur
+eigenen, privaten Nutzung räumen keine weiteren Rechte ein.
+
+Frühere Stände, die ausdrücklich unter einer anderen Lizenz veröffentlicht wurden, bleiben von dieser Änderung
+unberührt; für alle Stände ab diesem Zeitpunkt gilt ausschließlich diese Erklärung.
+
+Bibliotheken Dritter, die Home Assistant mitbringt oder nachlädt, unterliegen ihren eigenen Lizenzen.
+
+DIE SOFTWARE WIRD OHNE JEDE GEWÄHRLEISTUNG BEREITGESTELLT, SOWEIT GESETZLICH ZULÄSSIG.
+
+ENGLISH
+
+This software, including source code, design, icons, texts and documentation, is the copyrighted property of
+PM Networks. It is not provided under a free or open-source licence.
+
+Without prior written permission from PM Networks you may not copy, modify, adapt, translate, create derivative
+works from, distribute, publish, sublicense or sell this software in whole or in part. This includes use as training,
+template or input material for artificial intelligence systems and automated modification by AI assistants acting on
+behalf of third parties.
+
+Viewing a publicly accessible repository and installing the software through its intended channels for personal use
+grant no further rights.
+
+Earlier versions expressly published under a different licence are not affected; all versions from this point on
+are governed exclusively by this notice.
+
+Third-party libraries provided or installed by Home Assistant remain under their own licences.
+
+THE SOFTWARE IS PROVIDED WITHOUT WARRANTY OF ANY KIND, TO THE EXTENT PERMITTED BY LAW.
