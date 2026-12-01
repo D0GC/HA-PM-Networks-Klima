@@ -2,10 +2,12 @@
 
 Alle nennenswerten Änderungen an PM Klima.
 
-Ab 2026.11.1 zählt PM Klima Versionen als Kalenderversion `JJJJ.MM.N` (Tag `vJJJJ.MM.N`).
-Home Assistant und HACS erkennen 2026.11.1 als neuer als 2.1.2.
+Ab 2026.12.1 zählt PM Klima Versionen als Kalenderversion `JJJJ.MM.N` (Tag `vJJJJ.MM.N`).
+Home Assistant und HACS erkennen 2026.12.1 als neuer als 2.1.2.
 
-## 2026.11.1 – Lüften ohne Fensterkontakt und Ofenmodus
+## 2026.12.1 – Lüften ohne Fensterkontakt und Ofenmodus
+
+Gleicher Inhalt wie das am 1. Dezember zunächst als 2026.11.1 veröffentlichte Release; die Version folgt jetzt dem Monat der Veröffentlichung.
 
 * **Lüftungserkennung** für Räume ohne Fenstersensor: Temperatursturz am externen Raumsensor
   (Standard 0,8 K in 5 min, nach dem Duschen mindestens 2 K, nur bei mindestens 8 K Unterschied
