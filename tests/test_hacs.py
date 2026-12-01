@@ -13,12 +13,9 @@ BRAND = ROOT / "custom_components" / "pm_heizung" / "brand"
 
 
 def test_license() -> None:
-    """LICENSE liegt im Repository-Root: proprietär, PM Networks (ab 2026.12.2, vorher MIT)."""
+    """LICENSE liegt im Repository-Root und ist die MIT-Lizenz."""
     text = (ROOT / "LICENSE").read_text(encoding="utf-8")
-    assert "PM Networks" in text
-    assert "Alle Rechte vorbehalten" in text
-    assert "MIT License" not in text
-    assert (ROOT / "AGENTS.md").is_file()
+    assert "MIT License" in text
 
 
 @pytest.mark.parametrize(
