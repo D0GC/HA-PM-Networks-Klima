@@ -25,9 +25,9 @@ async def async_setup_entry(
     entry: PmHeizungConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Fenster-Binärsensoren anlegen (nur Räume mit Fenstersensoren)."""
+    """Fenster-Binärsensoren anlegen (Räume mit Fenstersensoren oder Lüftungserkennung)."""
     for subentry_id, room in entry.runtime_data.rooms.items():
-        if room.windows:
+        if room.windows or room.vent_detect:
             async_add_entities([WindowSensor(room)], config_subentry_id=subentry_id)
     try:
         for subentry_id, air in entry.runtime_data.air.items():
@@ -37,7 +37,7 @@ async def async_setup_entry(
 
 
 class WindowSensor(RoomEntity, BinarySensorEntity):
-    """Mindestens ein Fenster des Raums ist offen."""
+    """Mindestens ein Fenster des Raums ist offen oder es wird gelüftet (erkannt/gemeldet)."""
 
     _attr_translation_key = "fenster_offen"
     _attr_device_class = BinarySensorDeviceClass.WINDOW
@@ -49,13 +49,22 @@ class WindowSensor(RoomEntity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool:
-        return self.room.window.raw_open
+        return self.room.window.raw_open or self.room.vent_active()
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
+        room = self.room
+        vent = room.vent_active()
+        if room.window.raw_open:
+            source = "kontakt"
+        elif vent:
+            source = room.persist.vent_source
+        else:
+            source = None
         return {
-            "wirksam": self.room.window.effective_open,
-            "offene_sensoren": self.room.window.open_sensors,
+            "wirksam": room.window.effective_open or vent,
+            "offene_sensoren": room.window.open_sensors,
+            "quelle": source,
         }
 
 

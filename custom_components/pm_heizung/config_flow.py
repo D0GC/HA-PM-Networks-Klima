@@ -83,7 +83,13 @@ from .const import (
     CONF_SCHEDULE,
     CONF_SCHEDULE_ATTR,
     CONF_SETBACK,
+    CONF_STOVE_BASE,
+    CONF_STOVE_NEIGHBOR_SETBACK,
+    CONF_STOVE_ROLE,
+    CONF_STOVE_SENSOR,
     CONF_TEMP_SENSOR,
+    CONF_VENT_DETECT,
+    CONF_VENT_DROP,
     CONF_WEATHER,
     CONF_WET_ROOM,
     CONF_WINDOW_ACTION,
@@ -125,6 +131,9 @@ from .const import (
     DEFAULT_RADIUS_NEAR,
     DEFAULT_SCHEDULE_ATTR,
     DEFAULT_SETBACK,
+    DEFAULT_STOVE_BASE,
+    DEFAULT_STOVE_NEIGHBOR_SETBACK,
+    DEFAULT_VENT_DROP,
     DEFAULT_WINDOW_CLOSE_DELAY,
     DEFAULT_WINDOW_OPEN_DELAY,
     DOMAIN,
@@ -137,6 +146,8 @@ from .const import (
     PURIFIER_FAST,
     PURIFIER_SLEEP,
     PURIFIER_TURBO,
+    STOVE_ROLE_NONE,
+    STOVE_ROLES,
     SUBENTRY_ROOM,
     WINDOW_ACTION_FROST,
     WINDOW_ACTIONS,
@@ -482,6 +493,19 @@ ROOM_STEP_BEHAVIOUR = vol.Schema(
         vol.Required(CONF_ADOPT_EXTERNAL, default=True): sel.BooleanSelector(),
         # Vorschlag je Raum: an, wenn kein Fenstersensor konfiguriert ist
         vol.Optional(CONF_EXT_OFF_AS_WINDOW): sel.BooleanSelector(),
+        # Vorschlag je Raum: an, wenn kein Fenstersensor, aber ein Raumsensor konfiguriert ist
+        vol.Optional(CONF_VENT_DETECT): sel.BooleanSelector(),
+        vol.Required(CONF_VENT_DROP, default=DEFAULT_VENT_DROP): _num(0.4, 3, 0.1, "K", "slider"),
+        vol.Required(CONF_STOVE_ROLE, default=STOVE_ROLE_NONE): _select(
+            STOVE_ROLES, CONF_STOVE_ROLE
+        ),
+        vol.Optional(CONF_STOVE_SENSOR): _entities(
+            domain="sensor", device_class=SensorDeviceClass.TEMPERATURE
+        ),
+        vol.Required(CONF_STOVE_BASE, default=DEFAULT_STOVE_BASE): _num(5, 22, 0.5, "°C", "slider"),
+        vol.Required(CONF_STOVE_NEIGHBOR_SETBACK, default=DEFAULT_STOVE_NEIGHBOR_SETBACK): _num(
+            0, 5, 0.5, "K", "slider"
+        ),
     }
 )
 
@@ -543,6 +567,10 @@ class RoomSubentryFlow(ConfigSubentryFlow):
             climates = self._data.get(CONF_CLIMATES) or []
             tado = any(is_tado(backend_kind(self.hass, e)) for e in climates)
             self._data[CONF_EXT_OFF_AS_WINDOW] = tado and not self._data.get(CONF_WINDOWS)
+        if step_id == "verhalten" and CONF_VENT_DETECT not in self._data:
+            self._data[CONF_VENT_DETECT] = bool(
+                self._data.get(CONF_TEMP_SENSOR) and not self._data.get(CONF_WINDOWS)
+            )
         if step_id == "luft":
             for key, default in PURIFIER_PRESET_DEFAULTS.items():
                 self._data.setdefault(key, default)

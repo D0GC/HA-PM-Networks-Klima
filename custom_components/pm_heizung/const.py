@@ -9,6 +9,7 @@ from homeassistant.const import Platform
 DOMAIN: Final = "pm_heizung"
 PLATFORMS: Final = [
     Platform.BINARY_SENSOR,
+    Platform.BUTTON,
     Platform.CLIMATE,
     Platform.SENSOR,
     Platform.SWITCH,
@@ -106,6 +107,19 @@ CONF_BOOST_MINUTES: Final = "boost_minuten"
 CONF_OFF_FROST: Final = "aus_mit_frostschutz"
 CONF_ADOPT_EXTERNAL: Final = "externe_aenderung_uebernehmen"
 CONF_EXT_OFF_AS_WINDOW: Final = "extern_aus_als_fenster"
+# Lüftungserkennung ohne Fensterkontakt (Temperatursturz am Raumsensor)
+CONF_VENT_DETECT: Final = "lueftungserkennung"
+CONF_VENT_DROP: Final = "lueftung_schwelle"
+# Ofen (Holz-/Kaminofen): Rolle des Raums, Ofenfühler, Grundlast, Absenkung im Nachbarraum
+CONF_STOVE_ROLE: Final = "ofen_rolle"
+CONF_STOVE_SENSOR: Final = "ofen_fuehler"
+CONF_STOVE_BASE: Final = "ofen_grundlast"
+CONF_STOVE_NEIGHBOR_SETBACK: Final = "ofen_nachbar_absenkung"
+
+STOVE_ROLE_NONE: Final = "keine"
+STOVE_ROLE_STOVE: Final = "ofenraum"
+STOVE_ROLE_NEIGHBOR: Final = "nachbarraum"
+STOVE_ROLES: Final = [STOVE_ROLE_NONE, STOVE_ROLE_STOVE, STOVE_ROLE_NEIGHBOR]
 
 WINDOW_ACTION_FROST: Final = "frostschutz"
 WINDOW_ACTION_OFF: Final = "aus"
@@ -127,6 +141,9 @@ DEFAULT_WINDOW_CLOSE_DELAY: Final = 10
 DEFAULT_OVERLAY_MODE: Final = OVERLAY_NEXT_BLOCK
 DEFAULT_OVERLAY_MINUTES: Final = 60
 DEFAULT_BOOST_MINUTES: Final = 30
+DEFAULT_VENT_DROP: Final = 0.8
+DEFAULT_STOVE_BASE: Final = 17.0
+DEFAULT_STOVE_NEIGHBOR_SETBACK: Final = 1.0
 
 # --- Phasen / Gründe -----------------------------------------------------
 PHASE_HOME: Final = "zuhause"
@@ -146,12 +163,16 @@ REASON_BOOST: Final = "boost"
 REASON_OFF: Final = "aus"
 REASON_PAUSED: Final = "pausiert"
 REASON_WINDOW_EXT: Final = "fenster_extern"
+REASON_VENT: Final = "lueften"
+REASON_STOVE: Final = "ofen"
 REASONS: Final = [
     REASON_SCHEDULE,
     REASON_AWAY,
     REASON_PREHEAT,
     REASON_WINDOW,
     REASON_WINDOW_EXT,
+    REASON_VENT,
+    REASON_STOVE,
     REASON_LOCK,
     REASON_MANUAL,
     REASON_BOOST,
@@ -198,6 +219,37 @@ OVERLAY_FALLBACK_MINUTES: Final = 60
 TEMP_TOLERANCE: Final = 0.05
 # Externes „aus“: Fensteröffnung (Fenstererkennung des Thermostats) bzw. Pingpong-Schutz
 EXT_WINDOW_MINUTES: Final = 30
+
+# Lüftungserkennung ohne Fensterkontakt
+VENT_WINDOW_MIN: Final = 5.0  # Abfall innerhalb dieser Minuten …
+VENT_DROP_SHOWER: Final = 2.0  # … nach dem Duschen strengere Schwelle (K)
+VENT_SHOWER_HOLD_MIN: Final = 60.0  # so lange nach erkanntem Duschen
+VENT_MIN_OUTDOOR_DIFF: Final = 8.0  # innen mindestens so viel wärmer als außen (K)
+VENT_MAX_JUMP: Final = 3.0  # größere Sprünge zwischen zwei Messwerten = Messfehler
+VENT_STALE_MIN: Final = 10.0  # ältere Messwerte zählen nicht
+VENT_RISE: Final = 0.3  # Wiederanstieg über das Minimum (K) …
+VENT_RISE_SECONDS: Final = 180.0  # … so lange gehalten = Fenster zu
+VENT_MIN_SECONDS: Final = 180.0  # frühestes Ende nach dem Start
+VENT_DETECTED_MINUTES: Final = 30.0  # erkannte Lüftung endet spätestens danach
+VENT_MANUAL_MINUTES: Final = 15.0  # Taste „Lüften“ ohne Dauer
+VENT_FALSE_ALARM_STEP: Final = 0.2  # Fehlalarm hebt die Schwelle des Raums …
+VENT_DROP_MAX: Final = 1.6  # … höchstens bis hierhin
+
+# Ofenmodus
+STOVE_ON_TEMP: Final = 45.0  # Ofenfühler: ab hier an …
+STOVE_OFF_TEMP: Final = 35.0  # … unter diesem Wert aus
+STOVE_MAX_HOURS: Final = 8.0  # Ofenmodus endet spätestens danach
+STOVE_COOL_DROP: Final = 1.0  # ohne Fühler: aus, wenn der Raum so weit unter den Höchstwert fällt …
+STOVE_COOL_MIN_MINUTES: Final = 60.0  # … frühestens nach dieser Laufzeit
+STOVE_TAIL_MARGIN: Final = 0.5  # Nachlauf, solange der Raum so viel über dem Plan liegt
+STOVE_TAIL_MAX_HOURS: Final = 4.0
+STOVE_NEIGHBOR_GAIN: Final = 0.5  # Nachbarraum muss sich so weit erwärmt haben
+STOVE_SUSPECT_RISE: Final = 1.5  # Verdacht: Anstieg im Ofenraum (K) …
+STOVE_SUSPECT_MINUTES: Final = 30.0  # … innerhalb dieser Minuten, ohne dass geheizt wird
+STOVE_SUSPECT_HOLD_MINUTES: Final = 60.0
+EVENT_VENT: Final = "pm_heizung_lueften"
+EVENT_STOVE: Final = "pm_heizung_ofen"
+EVENT_STOVE_SUSPECT: Final = "pm_heizung_ofen_verdacht"
 OFF_REJECT_WINDOW: Final = 30 * 60.0  # Betrachtungszeitraum
 OFF_REJECT_LIMIT: Final = 3  # ab so vielen Ablehnungen im Zeitraum zurückhalten
 OFF_HOLD_START: Final = 5 * 60.0  # 5, 10, 20, 40, 60 min
@@ -222,6 +274,9 @@ ATTR_OLD: Final = "alt"
 ATTR_NEW: Final = "neu"
 
 SERVICE_ADVICE_TEST: Final = "beratung_testen"
+SERVICE_VENT: Final = "lueften"
+SERVICE_VENT_END: Final = "lueften_beenden"
+ATTR_FALSE_ALARM: Final = "fehlalarm"
 ATTR_CHANNEL: Final = "kanal"
 ATTR_TOPIC: Final = "thema"
 

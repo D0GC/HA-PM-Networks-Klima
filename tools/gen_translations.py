@@ -79,6 +79,18 @@ T = {
         "Externes Aus als Fensteröffnung werten",
         "Treat external off as window opening",
     ),
+    "lueftungserkennung": (
+        "Lüften am Temperatursturz erkennen",
+        "Detect airing from a temperature drop",
+    ),
+    "lueftung_schwelle": ("Lüften: Temperatursturz in 5 Minuten", "Airing: drop within 5 minutes"),
+    "ofen_rolle": ("Holz-/Kaminofen", "Wood/log stove"),
+    "ofen_fuehler": ("Ofenfühler (optional)", "Stove sensor (optional)"),
+    "ofen_grundlast": ("Ofen: Grundlast im Ofenraum", "Stove: base temperature in stove room"),
+    "ofen_nachbar_absenkung": (
+        "Ofen: Absenkung im Nachbarraum",
+        "Stove: setback in adjacent room",
+    ),
     # Luft (Zentrale)
     "luft_aussentemperatur": (
         "Außentemperatur für Luft (optional)",
@@ -125,6 +137,22 @@ T = {
 }
 
 D = {  # data_description
+    "lueftungserkennung": (
+        "Nur mit externem Temperatursensor. Fällt die Raumtemperatur schnell, pausiert die Heizung wie bei offenem Fenster, bis die Temperatur wieder steigt (höchstens 30 Minuten). Leer = an, wenn kein Fenstersensor eingetragen ist.",
+        "Requires an external temperature sensor. If the room temperature drops quickly, heating pauses as with an open window until the temperature rises again (at most 30 minutes). Empty = on when no window sensor is configured.",
+    ),
+    "lueftung_schwelle": (
+        "Standard 0,8 K. Nach dem Duschen gilt mindestens 2 K. Jeder gemeldete Fehlalarm hebt die Schwelle um 0,2 K an (höchstens 1,6 K).",
+        "Default 0.8 K. After showering at least 2 K applies. Each reported false alarm raises the threshold by 0.2 K (at most 1.6 K).",
+    ),
+    "ofen_rolle": (
+        "Ofenraum: Heizung senkt auf die Grundlast, solange der Ofen brennt, und nutzt danach die Restwärme. Nachbarraum: Zeitplan minus Absenkung, sobald der Raum sich durch den Ofen erwärmt. Der Ofen selbst wird nie gesteuert.",
+        "Stove room: heating drops to the base temperature while the stove burns and uses the residual heat afterwards. Adjacent room: schedule minus setback once the room warms up from the stove. The stove itself is never controlled.",
+    ),
+    "ofen_fuehler": (
+        "Nur im Ofenraum: Temperatursensor am Ofenrohr oder Gehäuse. Ab 45 °C gilt der Ofen als an, unter 35 °C als aus. Ohne Fühler: Schalter „Ofen“.",
+        "Stove room only: temperature sensor on the flue or casing. From 45 °C the stove counts as on, below 35 °C as off. Without a sensor: switch 'Stove'.",
+    ),
     "luft_aussentemperatur": (
         "Leer = Sensor der Sperre (Schritt 3).",
         "Empty = lock sensor (step 3).",
@@ -283,6 +311,11 @@ SEL = {
         "timer": ("Für X Minuten", "For X minutes"),
         "dauerhaft": ("Dauerhaft (bis „Auto“)", "Permanently (until auto)"),
     },
+    "ofen_rolle": {
+        "keine": ("Kein Einfluss", "No influence"),
+        "ofenraum": ("Ofen steht in diesem Raum", "Stove is in this room"),
+        "nachbarraum": ("Nachbarraum, erhält Ofenwärme", "Adjacent room, receives stove heat"),
+    },
     "fenster_aktion": {
         "frostschutz": ("Frostschutztemperatur", "Frost protection"),
         "aus": ("Thermostat aus", "Thermostat off"),
@@ -306,6 +339,8 @@ REASONS = {
     "vorheizen": ("Vorheizen", "Preheating"),
     "fenster": ("Fenster offen", "Window open"),
     "fenster_extern": ("Fenster (Thermostat)", "Window (thermostat)"),
+    "lueften": ("Lüften", "Airing"),
+    "ofen": ("Ofen", "Stove"),
     "sperre": ("Sperre", "Locked"),
     "manuell": ("Manuell", "Manual"),
     "boost": ("Boost", "Boost"),
@@ -440,6 +475,12 @@ ROOM_STEPS = {
             "aus_mit_frostschutz",
             "externe_aenderung_uebernehmen",
             "extern_aus_als_fenster",
+            "lueftungserkennung",
+            "lueftung_schwelle",
+            "ofen_rolle",
+            "ofen_fuehler",
+            "ofen_grundlast",
+            "ofen_nachbar_absenkung",
         ],
     ),
     "luft": (
@@ -536,6 +577,35 @@ SERVICES = {
         ("Zurück zum Zeitplan", "Clear overlay"),
         ("Beendet manuelle Temperatur und Boost.", "Ends manual overlay and boost."),
         {},
+    ),
+    "lueften": (
+        ("Lüften", "Airing"),
+        (
+            "Meldet, dass im Raum gelüftet wird: Die Heizung pausiert wie bei offenem Fenster, bis die Temperatur wieder steigt oder die Dauer abläuft.",
+            "Reports that the room is being aired: heating pauses as with an open window until the temperature rises again or the duration ends.",
+        ),
+        {
+            "dauer": (
+                ("Dauer", "Duration"),
+                ("Minuten; leer = 15 Minuten.", "Minutes; empty = 15 minutes."),
+            )
+        },
+    ),
+    "lueften_beenden": (
+        ("Lüften beenden", "End airing"),
+        (
+            "Beendet das Lüften. Als Fehlalarm gemeldet, wird die Erkennung in diesem Raum unempfindlicher.",
+            "Ends airing. Reported as false alarm, detection in this room becomes less sensitive.",
+        ),
+        {
+            "fehlalarm": (
+                ("Fehlalarm", "False alarm"),
+                (
+                    "Es wurde nicht gelüftet; die Schwelle steigt um 0,2 K.",
+                    "No airing took place; the threshold rises by 0.2 K.",
+                ),
+            )
+        },
     ),
     "reevaluate": (
         ("Neu berechnen", "Re-evaluate"),
@@ -675,8 +745,12 @@ def build(i: int) -> dict:
                 "fenster_offen": {"name": ("Fenster offen", "Window open")[i]},
                 "lueften_empfohlen": {"name": ("Lüften empfohlen", "Ventilation advised")[i]},
             },
+            "button": {
+                "lueften": {"name": ("Lüften", "Airing")[i]},
+            },
             "switch": {
                 "aktiv": {"name": ("Heizung aktiv", "Heating active")[i]},
+                "ofen": {"name": ("Ofen", "Stove")[i]},
                 "beratung": {"name": ("Beratung", "Advice")[i]},
                 "luftreiniger_automatik": {
                     "name": ("Luftreiniger-Automatik", "Purifier automation")[i]

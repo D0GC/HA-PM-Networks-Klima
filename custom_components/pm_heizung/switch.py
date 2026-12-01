@@ -1,4 +1,4 @@
-"""Schalter: Hauptschalter Heizung, Beratung, Luftreiniger-Automatik je Raum."""
+"""Schalter: Hauptschalter Heizung, Beratung, Ofen, Luftreiniger-Automatik je Raum."""
 
 from __future__ import annotations
 
@@ -14,8 +14,9 @@ from homeassistant.util import slugify
 
 from . import PmHeizungConfigEntry
 from .beratung import Advisor
-from .entity import AirEntity, CentralEntity, safe_writer
+from .entity import AirEntity, CentralEntity, RoomEntity, safe_writer
 from .luft import AirRoom
+from .ofen import SOURCE_SWITCH, Stove
 
 PARALLEL_UPDATES = 0
 _LOGGER = logging.getLogger(__name__)
@@ -29,6 +30,10 @@ async def async_setup_entry(
     """Schalter anlegen."""
     data = entry.runtime_data
     async_add_entities([MainSwitch(data.central)])
+    if data.stove is not None:
+        async_add_entities(
+            [StoveSwitch(data.stove)], config_subentry_id=data.stove.room.subentry_id
+        )
     try:
         if data.advisor is not None:
             async_add_entities([AdviceSwitch(data.central, data.advisor)])
@@ -60,6 +65,39 @@ class MainSwitch(CentralEntity, SwitchEntity):
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Ausschalten."""
         self.central.set_active(False)
+
+
+class StoveSwitch(RoomEntity, SwitchEntity):
+    """Ofen brennt (Fühler oder Meldung); die Heizung im Ofenraum nimmt sich zurück."""
+
+    _attr_translation_key = "ofen"
+
+    def __init__(self, stove: Stove) -> None:
+        """Initialisieren."""
+        super().__init__(stove.room, "ofen")
+        self.stove = stove
+        self.entity_id = "switch.pm_ofen"
+
+    async def async_added_to_hass(self) -> None:
+        """Auf Ofen und Raum hören."""
+        await super().async_added_to_hass()
+        self.async_on_remove(self.stove.add_listener(self.async_write_ha_state))
+
+    @property
+    def is_on(self) -> bool:
+        return self.stove.active
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return self.stove.attributes()
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Ofen als brennend melden."""
+        self.stove.turn_on(SOURCE_SWITCH)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Ofen ist aus."""
+        self.stove.turn_off(SOURCE_SWITCH)
 
 
 class AdviceSwitch(CentralEntity, SwitchEntity):

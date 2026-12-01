@@ -14,6 +14,32 @@ boost:
           step: 5
           unit_of_measurement: min
 
+lueften:
+  target:
+    entity:
+      integration: pm_heizung
+      domain: climate
+  fields:
+    dauer:
+      required: false
+      example: 15
+      selector:
+        number:
+          min: 5
+          max: 120
+          step: 5
+          unit_of_measurement: min
+lueften_beenden:
+  target:
+    entity:
+      integration: pm_heizung
+      domain: climate
+  fields:
+    fehlalarm:
+      required: false
+      default: false
+      selector:
+        boolean:
 set_overlay:
   target:
     entity:
