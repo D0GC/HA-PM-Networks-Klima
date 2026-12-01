@@ -72,9 +72,14 @@ jobs:
               echo "::error::Release v$VERSION existiert bereits – Version in manifest.json erhöhen"
               exit 1
             fi
-            if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null 2>&1; then
-              echo "::error::Tag v$VERSION existiert bereits – Version in manifest.json erhöhen"
-              exit 1
+            # Ein Tag ohne Release (abgebrochener Lauf) bekommt sein Release nachträglich, aber nur auf demselben Commit
+            tag_sha=$(git ls-remote --tags origin "refs/tags/v$VERSION^{}" "refs/tags/v$VERSION" | sort -k2 -r | sed -n '1s/\t.*//p')
+            if [ -n "$tag_sha" ]; then
+              if [ "$tag_sha" != "$GITHUB_SHA" ]; then
+                echo "::error::Tag v$VERSION zeigt auf ${tag_sha:0:7}, nicht auf main (${GITHUB_SHA:0:7}) – Version in manifest.json erhöhen"
+                exit 1
+              fi
+              echo "Tag v$VERSION besteht ohne Release, Release wird angelegt"
             fi
           else
             if [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
