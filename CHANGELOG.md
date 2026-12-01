@@ -5,6 +5,24 @@ Alle nennenswerten Änderungen an PM Klima.
 Ab 2026.12.1 zählt PM Klima Versionen als Kalenderversion `JJJJ.MM.N` (Tag `vJJJJ.MM.N`).
 Home Assistant und HACS erkennen 2026.12.1 als neuer als 2.1.2.
 
+## 2026.12.2 – Lizenz
+
+Funktional unverändert gegenüber 2026.12.1. Diese Version ändert nur die Lizenz.
+
+### Geändert
+
+* **Lizenz.** PM Klima ist ab dieser Version proprietäre Software von PM Networks: © 2026 PM Networks, alle Rechte
+  vorbehalten, siehe `LICENSE`. Bisher stand PM Klima unter der MIT-Lizenz. Die Installation über HACS zur eigenen,
+  privaten Nutzung bleibt vorgesehen. Vervielfältigen, Verändern, Weitergeben und Verkaufen sind ohne schriftliche
+  Zustimmung nicht gestattet.
+* **Regeln für KI-Assistenten.** Neue `AGENTS.md` und `CLAUDE.md` wie in den übrigen Repositorys von PM Networks.
+* **README.** Lizenz-Badge „proprietär“ und ein Abschnitt „Lizenz“.
+
+### Hinweise zum Update
+
+* Einstellungen, Entitäten und Verhalten bleiben unverändert; ein Update ist nicht erforderlich, aber empfohlen.
+* Versionen bis einschließlich 2026.12.1 wurden unter der MIT-Lizenz veröffentlicht; für diese Stände gilt sie weiter.
+
 ## 2026.12.1 – Lüften ohne Fensterkontakt und Ofenmodus
 
 Gleicher Inhalt wie das am 1. Dezember zunächst als 2026.11.1 veröffentlichte Release; die Version folgt jetzt dem Monat der Veröffentlichung.
